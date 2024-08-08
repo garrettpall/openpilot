@@ -55,11 +55,11 @@ static void gm_rx_hook(const CANPacket_t *msg) {
 
   // Reference for brake pressed signals:
   // https://github.com/commaai/openpilot/blob/master/selfdrive/car/gm/carstate.py
-  if (msg_matches(msg, 0xBEU, 0U) && (safety_setup.gm_hw == GM_ASCM)) {
+  if (msg_matches(msg, 0xBEU, 0U) && ((safety_setup.gm_hw == GM_ASCM) || safety_setup.gm_sdgm)) {
     safety.brake_pressed = msg->data[1] >= 8U;
   }
 
-  if (msg_matches(msg, 0xC9U, 0U) && (safety_setup.gm_hw == GM_CAM)) {
+  if (msg_matches(msg, 0xC9U, 0U) && (safety_setup.gm_hw == GM_CAM) && !safety_setup.gm_sdgm) {
     safety.brake_pressed = GET_BIT(msg, 40U);
   }
 
@@ -143,6 +143,7 @@ static bool gm_tx_hook(const CANPacket_t *msg) {
 static safety_config gm_init(uint16_t param) {
   const uint16_t GM_PARAM_HW_CAM = 1;
   const uint16_t GM_PARAM_EV = 4;
+  const uint16_t GM_PARAM_HW_SDGM = 8;
 
   // common safety checks assume unscaled integer values
   enum { GM_GAS_TO_CAN = 8 };  // 1 / 0.125
@@ -183,6 +184,13 @@ static safety_config gm_init(uint16_t param) {
     {0x370, 0, 6, .check_relay = true},
     {0x184, 2, 8, .check_relay = true},
   };
+  static const CanMsg GM_SDGM_LONG_TX_MSGS[] = {
+    {0x180, 0, 4, .check_relay = true},
+    {0x2CB, 0, 8, .check_relay = true},
+    {0x370, 0, 6, .check_relay = true},
+    {0x315, 2, 5, .check_relay = true},
+    {0x184, 2, 8, .check_relay = true},
+  };
 #endif
 
   static const RxCheck gm_rx_checks[] = {
@@ -209,6 +217,7 @@ static safety_config gm_init(uint16_t param) {
   }
 
   safety_setup.gm_pcm_cruise = (safety_setup.gm_hw == GM_CAM);
+  safety_setup.gm_sdgm = GET_FLAG(param, GM_PARAM_HW_SDGM);
 
   safety_config ret;
   if (safety_setup.gm_hw == GM_CAM) {
@@ -219,6 +228,9 @@ static safety_config gm_init(uint16_t param) {
     safety_setup.gm_pcm_cruise = !gm_cam_long;
     if (gm_cam_long) {
       ret = BUILD_SAFETY_CFG(gm_rx_checks, GM_CAM_LONG_TX_MSGS);
+      if (safety_setup.gm_sdgm) {
+        ret = BUILD_SAFETY_CFG(gm_rx_checks, GM_SDGM_LONG_TX_MSGS);
+      }
     }
 #endif
   } else {

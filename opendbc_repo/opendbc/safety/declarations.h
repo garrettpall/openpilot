@@ -355,6 +355,7 @@ typedef struct {
   GmHardware gm_hw;
   const LongitudinalLimits *gm_long_limits;
   bool gm_pcm_cruise;
+  bool gm_sdgm;
 
   bool honda_alt_brake_msg;
   bool honda_bosch_long;
